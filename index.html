@@ -54,19 +54,27 @@
       const bestEl = document.getElementById('best');
       const liveMessage = document.getElementById('live-message');
       const liveStatus = document.getElementById('live-status');
-      const LIVE_POLL_MS = 10000;
+      // A short-lived fast lane uses the public GitHub API, with a bounded
+      // request budget. GitHub Pages remains the reliable fallback.
+      const FAST_INTERVAL_MS = 5000;
+      const PAGES_INTERVAL_MS = 10000;
+      const FAST_REQUEST_BUDGET = 35;
+      const FAST_WINDOW_MS = 60 * 60 * 1000;
+      const apiUrl = 'https://api.github.com/repos/Pierrickian/pages-template-smoke-test/contents/live-config.json?ref=main';
       let liveVersion = null;
-      let liveLastFetchFailed = false;
-      async function refreshLiveConfig() {
-        if (document.hidden) return;
-        try {
-          const response = await fetch('./live-config.json?t=' + Date.now(), { cache: 'no-store' });
-          if (!response.ok) throw new Error('HTTP ' + response.status);
-          const data = await response.json();
-          if (!data || !Number.isInteger(data.version) || typeof data.message !== 'string') {
-            throw new Error('Invalid live configuration');
-          }
-          if (data.version !== liveVersion || liveLastFetchFailed) {
+      let liveSource = '';
+      let busy = false;
+      let windowStarted = Date.now();
+      let fastRequests = 0;
+      let lastPagesCheck = 0;
+      let fastAvailable = true;
+      function applyConfig(data, source) {
+        if (!data || !Number.isInteger(data.version) || typeof data.message !== 'string') {
+          throw new Error('Invalid live configuration');
+        }
+        // Never roll back to an older version while separate sources converge.
+        if (liveVersion === null || data.version >= liveVersion) {
+          if (data.version !== liveVersion) {
             liveMessage.textContent = data.message.slice(0, 180);
             if (typeof data.orbColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.orbColor)) {
               orb.style.background = 'radial-gradient(circle at 34% 30%, #fffbc8, ' + data.orbColor + ' 48%, #fd577d)';
@@ -76,17 +84,55 @@
               orb.style.width = data.orbSize + 'px';
               orb.style.height = data.orbSize + 'px';
             }
-            liveVersion = data.version;
-            liveStatus.textContent = 'Synchronisé · version ' + data.version + ' · sans rechargement';
-            liveLastFetchFailed = false;
           }
+          liveVersion = data.version;
+          liveSource = source;
+          liveStatus.textContent = 'Synchronisé · version ' + liveVersion +
+            (source === 'API' ? ' · mode rapide (5 s)' : ' · mode Pages (10 s)');
+        }
+      }
+      async function refreshLiveConfig() {
+        if (document.hidden || busy) return;
+        busy = true;
+        try {
+          if (Date.now() - windowStarted > FAST_WINDOW_MS) {
+            windowStarted = Date.now();
+            fastRequests = 0;
+            fastAvailable = true;
+          }
+          if (fastAvailable && fastRequests < FAST_REQUEST_BUDGET) {
+            fastRequests++;
+            try {
+              const response = await fetch(apiUrl + '&t=' + Date.now(), { cache: 'no-store' });
+              if (response.status === 403 || response.status === 429) {
+                fastAvailable = false;
+                throw new Error('GitHub API rate limited');
+              }
+              if (!response.ok) throw new Error('GitHub API HTTP ' + response.status);
+              const file = await response.json();
+              if (typeof file.content !== 'string' || file.encoding !== 'base64') throw new Error('Invalid API response');
+              const binary = atob(file.content.replace(/\\s/g, ''));
+              const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+              applyConfig(JSON.parse(new TextDecoder().decode(bytes)), 'API');
+              return;
+            } catch (error) {
+              // No loss of game state: Pages remains the fallback.
+              fastAvailable = false;
+            }
+          }
+          if (Date.now() - lastPagesCheck < PAGES_INTERVAL_MS) return;
+          lastPagesCheck = Date.now();
+          const response = await fetch('./live-config.json?t=' + Date.now(), { cache: 'no-store' });
+          if (!response.ok) throw new Error('GitHub Pages HTTP ' + response.status);
+          applyConfig(await response.json(), 'Pages');
         } catch (error) {
-          liveLastFetchFailed = true;
-          liveStatus.textContent = 'Connexion indisponible · nouvelle tentative automatique';
+          liveStatus.textContent = 'Connexion en attente · nouvelle tentative automatique';
+        } finally {
+          busy = false;
         }
       }
       refreshLiveConfig();
-      setInterval(refreshLiveConfig, LIVE_POLL_MS);
+      setInterval(refreshLiveConfig, FAST_INTERVAL_MS);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshLiveConfig();
       });
