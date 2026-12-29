@@ -115,6 +115,7 @@
             socketRetryMs = 1000;
             lastPongAt = Date.now();
             liveStatus.textContent = 'WebSocket connecté · synchronisation…';
+            current.send('sync');
           };
           current.onmessage = event => {
             if (event.data === 'pong') {lastPongAt = Date.now();return;}
@@ -144,6 +145,14 @@
       }
       connectLiveSocket();
       setInterval(refreshLiveConfig, LIVE_FALLBACK_MS);
+      // The Cloudflare connector writes straight into Durable Object SQLite.
+      // A lightweight sync frame replaces the delayed Cloudflare Queue delivery.
+      // While the game is visible, the DO checks its own local state once per second.
+      setInterval(() => {
+        if (!document.hidden && socket && socket.readyState === WebSocket.OPEN) {
+          socket.send('sync');
+        }
+      }, 1000);
       setInterval(() => {
         if (!socket || socket.readyState !== WebSocket.OPEN) return;
         if (Date.now() - lastPongAt > 60000) {
