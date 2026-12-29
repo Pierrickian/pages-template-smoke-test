@@ -56,21 +56,22 @@
       const bestEl = document.getElementById('best');
       const liveMessage = document.getElementById('live-message');
       const liveStatus = document.getElementById('live-status');
-      // Live state comes from Cloudflare D1 through a read-only Worker.
-      // No GitHub commit or Pages rebuild is needed for parameter changes.
+      // Cloudflare WebSocket pushes updates; HTTP is used only while disconnected.
       const LIVE_API = 'https://live.iagames.fr/orb-catch/config';
-      const LIVE_INTERVAL_MS = 2000;
-      const FALLBACK_INTERVAL_MS = 10000;
+      const LIVE_WS = 'wss://live.iagames.fr/orb-catch/ws';
+      const LIVE_FALLBACK_MS = 2000;
       let liveVersion = null;
       let liveSource = '';
+      let socket = null;
+      let socketRetryMs = 1000;
+      let retryTimer = null;
       let busy = false;
-      let failures = 0;
-      let lastFallback = 0;
+      let lastPongAt = Date.now();
+
       function applyConfig(data, source) {
         if (!data || !Number.isInteger(data.version) || typeof data.message !== 'string') {
           throw new Error('Invalid live configuration');
         }
-        // Each source has its own independent version sequence.
         if (source !== liveSource || liveVersion === null || data.version > liveVersion) {
           liveMessage.textContent = data.message.slice(0, 180);
           if (typeof data.orbColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.orbColor)) {
@@ -85,40 +86,77 @@
           liveSource = source;
         }
         liveStatus.textContent = 'Synchronisé · version ' + liveVersion +
-          (source === 'Cloudflare' ? ' · Cloudflare (2 s)' : ' · secours GitHub Pages');
+          (source === 'WebSocket' ? ' · WebSocket temps réel' :
+           source === 'Cloudflare HTTP' ? ' · secours HTTP (2 s)' : ' · secours Pages');
       }
       async function refreshLiveConfig() {
-        if (document.hidden || busy) return;
+        if (socket && socket.readyState === WebSocket.OPEN) return;
+        if (busy) return;
         busy = true;
         try {
-          const response = await fetch(LIVE_API + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(3500) });
-          if (!response.ok) throw new Error('Cloudflare HTTP ' + response.status);
-          applyConfig(await response.json(), 'Cloudflare');
-          failures = 0;
-        } catch (error) {
-          failures++;
-          if (Date.now() - lastFallback >= FALLBACK_INTERVAL_MS) {
-            lastFallback = Date.now();
-            try {
-              const backup = await fetch('./live-config.json?t=' + Date.now(), { cache: 'no-store' });
-              if (backup.ok && (liveSource !== 'Cloudflare' || failures >= 3)) {
-                applyConfig(await backup.json(), 'Pages');
-              }
-            } catch {}
-          }
-          if (liveSource === 'Cloudflare' && failures < 3) {
-            liveStatus.textContent = 'Cloudflare indisponible · reconnexion…';
-          } else if (liveSource !== 'Pages') {
-            liveStatus.textContent = 'Cloudflare indisponible · mode secours';
-          }
+          const response = await fetch(LIVE_API + '?t=' + Date.now(), { cache:'no-store', signal:AbortSignal.timeout(3500) });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          applyConfig(await response.json(), 'Cloudflare HTTP');
+        } catch {
+          try {
+            const response = await fetch('./live-config.json?t=' + Date.now(), {cache:'no-store'});
+            if (response.ok) applyConfig(await response.json(), 'Pages');
+          } catch {liveStatus.textContent = 'Connexion en attente';}
         } finally {
           busy = false;
         }
       }
-      refreshLiveConfig();
-      setInterval(refreshLiveConfig, LIVE_INTERVAL_MS);
+      function connectLiveSocket() {
+        if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
+        try {
+          socket = new WebSocket(LIVE_WS);
+          const current = socket;
+          current.onopen = () => {
+            socketRetryMs = 1000;
+            lastPongAt = Date.now();
+            liveStatus.textContent = 'WebSocket connecté · synchronisation…';
+          };
+          current.onmessage = event => {
+            if (event.data === 'pong') {lastPongAt = Date.now();return;}
+            try {
+              const packet = JSON.parse(event.data);
+              if (packet.type === 'config') {
+                applyConfig(packet.data, 'WebSocket');
+                lastPongAt = Date.now();
+              }
+            } catch {liveStatus.textContent = 'Message live non valide';}
+          };
+          current.onerror = () => { /* onclose handles reconnect */ };
+          current.onclose = () => {
+            if (socket !== current) return;
+            liveStatus.textContent = 'WebSocket déconnecté · secours HTTP';
+            refreshLiveConfig();
+            clearTimeout(retryTimer);
+            retryTimer = setTimeout(connectLiveSocket, socketRetryMs);
+            socketRetryMs = Math.min(socketRetryMs * 2, 15000);
+          };
+        } catch {
+          refreshLiveConfig();
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(connectLiveSocket, socketRetryMs);
+          socketRetryMs = Math.min(socketRetryMs * 2, 15000);
+        }
+      }
+      connectLiveSocket();
+      setInterval(refreshLiveConfig, LIVE_FALLBACK_MS);
+      setInterval(() => {
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - lastPongAt > 60000) {
+          socket.close();
+        } else {
+          socket.send('ping');
+        }
+      }, 20000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) refreshLiveConfig();
+        if (!document.hidden) {
+          connectLiveSocket();
+          refreshLiveConfig();
+        }
       });
       let score = 0;
       let best = 0;
