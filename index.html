@@ -25,6 +25,7 @@
     .live-panel strong{display:block;color:#a7e8d2;font-size:.73rem;letter-spacing:.11em;text-transform:uppercase}
     .live-panel p{margin:8px 0;color:#fff;font-size:1.04rem;min-height:1.4em}
     .live-status{color:#a7bddd;font-size:.75rem}
+    .live-art{display:block;width:86px;height:64px;margin:4px auto 0;filter:drop-shadow(0 0 9px #44e4c466)}
   </style>
 </head>
 <body>
@@ -40,6 +41,7 @@
     </div>
     <section class="live-panel" aria-label="Message en direct">
       <strong>Message en direct</strong>
+      <svg class="live-art" viewBox="0 0 100 75" role="img" aria-label="Petite orbe souriante avec des étoiles"><path d="M12 14l3 7 7 3-7 3-3 7-3-7-7-3 7-3zM86 4l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#ffe08c"/><circle cx="50" cy="42" r="27" fill="#44e4c4" stroke="#baffed" stroke-width="3"/><circle cx="41" cy="38" r="3.5" fill="#142b4c"/><circle cx="59" cy="38" r="3.5" fill="#142b4c"/><path d="M40 49q10 12 20 0" fill="none" stroke="#142b4c" stroke-width="3.5" stroke-linecap="round"/><circle cx="32" cy="46" r="4" fill="#ff92b6" opacity=".8"/><circle cx="68" cy="46" r="4" fill="#ff92b6" opacity=".8"/></svg>
       <p id="live-message" aria-live="polite">Connexion au message du jeu…</p>
       <span class="live-status" id="live-status">Vérification en cours</span>
     </section>
