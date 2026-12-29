@@ -19,3 +19,7 @@ This template deploys static files from the repository root, no build step. For 
 - If listing the project in a portfolio, add its exact URL to that portfolio separately; this template does not modify another repository.
 
 GitHub Pages is public for a public repository. Respect repository rules and branch protections.
+
+## Direct commit test
+
+This README was updated directly on `main` through the GitHub API to verify that this repository accepts changes without a separate branch or pull request.
