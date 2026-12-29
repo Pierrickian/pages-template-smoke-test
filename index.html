@@ -21,6 +21,10 @@
     .actions{margin-top:20px}
     .reset{border:1px solid #9bb9eb;border-radius:100px;padding:12px 25px;background:#1f3460;color:white;cursor:pointer;font-weight:700}
     .note{font-size:.85rem;opacity:.8}
+    .live-panel{margin:14px auto 0;padding:13px 15px;border:1px solid #7285ac;border-radius:16px;background:#162548;text-align:center}
+    .live-panel strong{display:block;color:#a7e8d2;font-size:.73rem;letter-spacing:.11em;text-transform:uppercase}
+    .live-panel p{margin:8px 0;color:#fff;font-size:1.04rem;min-height:1.4em}
+    .live-status{color:#a7bddd;font-size:.75rem}
   </style>
 </head>
 <body>
@@ -34,6 +38,11 @@
     <div class="arena" id="arena" aria-label="Zone de jeu">
       <button class="orb" id="orb" aria-label="Attraper l'orbe"></button>
     </div>
+    <section class="live-panel" aria-label="Message en direct">
+      <strong>Message en direct</strong>
+      <p id="live-message" aria-live="polite">Connexion au message du jeu…</p>
+      <span class="live-status" id="live-status">Vérification en cours</span>
+    </section>
     <div class="actions"><button class="reset" id="reset">Recommencer</button></div>
     <p class="note">Fonctionne à la souris, au clavier et au toucher. Aucun serveur requis.</p>
   </main>
@@ -43,6 +52,44 @@
       const orb = document.getElementById('orb');
       const scoreEl = document.getElementById('score');
       const bestEl = document.getElementById('best');
+      const liveMessage = document.getElementById('live-message');
+      const liveStatus = document.getElementById('live-status');
+      const LIVE_POLL_MS = 10000;
+      let liveVersion = null;
+      let liveLastFetchFailed = false;
+      async function refreshLiveConfig() {
+        if (document.hidden) return;
+        try {
+          const response = await fetch('./live-config.json?t=' + Date.now(), { cache: 'no-store' });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const data = await response.json();
+          if (!data || !Number.isInteger(data.version) || typeof data.message !== 'string') {
+            throw new Error('Invalid live configuration');
+          }
+          if (data.version !== liveVersion || liveLastFetchFailed) {
+            liveMessage.textContent = data.message.slice(0, 180);
+            if (typeof data.orbColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.orbColor)) {
+              orb.style.background = 'radial-gradient(circle at 34% 30%, #fffbc8, ' + data.orbColor + ' 48%, #fd577d)';
+              orb.style.boxShadow = '0 0 34px ' + data.orbColor + 'aa';
+            }
+            if (Number.isFinite(data.orbSize) && data.orbSize >= 35 && data.orbSize <= 120) {
+              orb.style.width = data.orbSize + 'px';
+              orb.style.height = data.orbSize + 'px';
+            }
+            liveVersion = data.version;
+            liveStatus.textContent = 'Synchronisé · version ' + data.version + ' · sans rechargement';
+            liveLastFetchFailed = false;
+          }
+        } catch (error) {
+          liveLastFetchFailed = true;
+          liveStatus.textContent = 'Connexion indisponible · nouvelle tentative automatique';
+        }
+      }
+      refreshLiveConfig();
+      setInterval(refreshLiveConfig, LIVE_POLL_MS);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshLiveConfig();
+      });
       let score = 0;
       let best = 0;
       try { best = Number(localStorage.getItem('orb-catch-best')) || 0; } catch {}
