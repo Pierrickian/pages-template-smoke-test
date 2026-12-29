@@ -111,7 +111,7 @@
               if (!response.ok) throw new Error('GitHub API HTTP ' + response.status);
               const file = await response.json();
               if (typeof file.content !== 'string' || file.encoding !== 'base64') throw new Error('Invalid API response');
-              const binary = atob(file.content.replace(/\\s/g, ''));
+              const binary = atob(file.content.replace(/\s/g, ''));
               const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
               applyConfig(JSON.parse(new TextDecoder().decode(bytes)), 'API');
               return;
