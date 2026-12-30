@@ -80,7 +80,7 @@
       let artVersion = -1;
       function applyArtwork(data) {
         if (!data || !Number.isInteger(data.version) || data.version <= artVersion || typeof data.svg !== 'string') return;
-        if (!/^<svg[\\s>]/i.test(data.svg.trim()) || data.svg.length > 12000) return;
+        if (!/^<svg[\s>]/i.test(data.svg.trim()) || data.svg.length > 12000) return;
         artImage.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svg);
         artImage.style.display = 'block';
         fallbackArt.style.display = 'none';
