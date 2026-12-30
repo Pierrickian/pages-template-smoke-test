@@ -78,13 +78,28 @@
       const fallbackArt = document.querySelector('.live-art');
       const LIVE_ART_API = 'https://live.iagames.fr/orb-catch/artwork';
       let artVersion = -1;
+      let pendingArtVersion = -1;
       function applyArtwork(data) {
-        if (!data || !Number.isInteger(data.version) || data.version <= artVersion || typeof data.svg !== 'string') return;
-        if (!/^<svg[\s>]/i.test(data.svg.trim()) || data.svg.length > 12000) return;
-        artImage.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svg);
-        artImage.style.display = 'block';
-        fallbackArt.style.display = 'none';
-        artVersion = data.version;
+        if (!data || !Number.isInteger(data.version) || data.version <= artVersion || data.version === pendingArtVersion) return;
+        const isAsset = typeof data.assetUrl === 'string' && data.assetUrl.startsWith('https://live.iagames.fr/orb-catch/assets/') && !data.assetUrl.includes('?');
+        const isSvg = typeof data.svg === 'string' && data.svg.trim().startsWith('<svg') && data.svg.length <= 12000;
+        if (!isAsset && !isSvg) return;
+        const url = isAsset ? data.assetUrl + '?v=' + data.version : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svg);
+        pendingArtVersion = data.version;
+        const preload = new Image();
+        preload.onload = () => {
+          if (data.version < artVersion) return;
+          artImage.src = url;
+          artImage.style.display = 'block';
+          fallbackArt.style.display = 'none';
+          artVersion = data.version;
+          pendingArtVersion = -1;
+        };
+        preload.onerror = () => {
+          if (pendingArtVersion === data.version) pendingArtVersion = -1;
+          liveStatus.textContent = 'Illustration indisponible · nouvelle tentative';
+        };
+        preload.src = url;
       }
       async function refreshArtwork() {
         // Also check for artwork changed through Cloudflare SQL, which does not broadcast by itself.
