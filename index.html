@@ -41,7 +41,21 @@
     </div>
     <section class="live-panel" aria-label="Message en direct">
       <strong>Message en direct</strong>
-      <svg class="live-art" viewBox="0 0 200 112" role="img" aria-label="Illustration SVG en direct : ciel, montagnes et soleil modifiables depuis ChatGPT"><defs><linearGradient id="sky-gradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#122b5d"/><stop offset="1" stop-color="#4c79a5"/></linearGradient></defs><rect x="1" y="1" width="198" height="110" rx="14" fill="url(#sky-gradient)"/><path d="M0 94L41 49L79 91L117 35L177 96L200 75V112H0Z" fill="#274b67"/><path d="M0 106L62 77L101 102L148 69L200 99V112H0Z" fill="#1b364c"/><circle id="live-sun-glow" cx="151" cy="36" r="33" fill="#ffcf62" opacity=".17"/><circle id="live-sun" cx="151" cy="36" r="18" fill="#ffcf62"/><path d="M16 20L19 26L26 29L19 32L16 38L13 32L7 29L13 26Z" fill="#ffffff" opacity=".8"/></svg>
+      <svg class="live-art" viewBox="0 0 200 112" role="img" aria-label="Bateau à voiles sur la mer, modifiable en direct">
+        <defs><linearGradient id="boat-sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#132f60"/><stop offset="1" stop-color="#5193b5"/></linearGradient></defs>
+        <rect x="1" y="1" width="198" height="110" rx="14" fill="url(#boat-sky)"/>
+        <circle cx="163" cy="24" r="13" fill="#ffdb88"/>
+        <path d="M0 75Q25 69 50 75T100 75T150 75T200 75V112H0Z" fill="#1a7999"/>
+        <path d="M0 89Q24 82 48 89T96 89T144 89T192 89T240 89" fill="none" stroke="#77d7e3" stroke-width="2" opacity=".8"/>
+        <g id="live-boat" transform="translate(100 76) scale(1) translate(-100 -76)">
+          <path d="M57 76L152 76L136 94H76Z" id="live-boat-hull" fill="#46d9ad" stroke="#e9f8ff" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M104 77V18" stroke="#f5e1b5" stroke-width="3" stroke-linecap="round"/>
+          <path d="M100 25L66 70H100Z" fill="#f3f5e9" stroke="#d3e2e8" stroke-width="1.5"/>
+          <path d="M108 28L140 69H108Z" fill="#ffc76c" stroke="#ffe0a6" stroke-width="1.5"/>
+          <path d="M104 18L125 23L104 29Z" fill="#fc786c"/>
+          <path d="M82 84H128" stroke="#176c7f" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </svg>
       <p id="live-message" aria-live="polite">Connexion au message du jeu…</p>
       <span class="live-status" id="live-status">Vérification en cours</span>
     </section>
@@ -56,8 +70,8 @@
       const bestEl = document.getElementById('best');
       const liveMessage = document.getElementById('live-message');
       const liveStatus = document.getElementById('live-status');
-      const liveSun = document.getElementById('live-sun');
-      const liveSunGlow = document.getElementById('live-sun-glow');
+      const liveBoatHull = document.getElementById('live-boat-hull');
+      const liveBoat = document.getElementById('live-boat');
       // Cloudflare WebSocket pushes updates; HTTP is used only while disconnected.
       const LIVE_API = 'https://live.iagames.fr/orb-catch/config';
       const LIVE_WS = 'wss://live.iagames.fr/orb-catch/ws';
@@ -80,15 +94,13 @@
             orb.style.background = 'radial-gradient(circle at 34% 30%, #fffbc8, ' + data.orbColor + ' 48%, #fd577d)';
             orb.style.boxShadow = '0 0 34px ' + data.orbColor + 'aa';
             // Live SVG illustration: recolor a graphic without replacing the page.
-            liveSun.setAttribute('fill', data.orbColor);
-            liveSunGlow.setAttribute('fill', data.orbColor);
+            liveBoatHull.setAttribute('fill', data.orbColor);
           }
           if (Number.isFinite(data.orbSize) && data.orbSize >= 35 && data.orbSize <= 120) {
             orb.style.width = data.orbSize + 'px';
             orb.style.height = data.orbSize + 'px';
             // Existing MCP size field now controls this scene's sun as well.
-            liveSun.setAttribute('r', String(Math.round(data.orbSize * 0.22)));
-            liveSunGlow.setAttribute('r', String(Math.round(data.orbSize * 0.34)));
+            liveBoat.setAttribute('transform', 'translate(100 76) scale(' + (data.orbSize / 85).toFixed(2) + ') translate(-100 -76)');
 
           }
           liveVersion = data.version;
