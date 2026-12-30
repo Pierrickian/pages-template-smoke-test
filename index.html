@@ -21,12 +21,12 @@
     .actions{margin-top:20px}
     .reset{border:1px solid #9bb9eb;border-radius:100px;padding:12px 25px;background:#1f3460;color:white;cursor:pointer;font-weight:700}
     .note{font-size:.85rem;opacity:.8}
-    .live-panel{margin:14px auto 0;padding:13px 15px;border:1px solid #7285ac;border-radius:16px;background:#162548;text-align:center}
+    .live-panel{position:relative;left:50%;transform:translateX(-50%);width:min(96vw,1280px);margin:14px 0 0;padding:clamp(12px,2vw,24px);border:1px solid #7285ac;border-radius:16px;background:#162548;text-align:center}
     .live-panel strong{display:block;color:#a7e8d2;font-size:.73rem;letter-spacing:.11em;text-transform:uppercase}
     .live-panel p{margin:8px 0;color:#fff;font-size:1.04rem;min-height:1.4em}
     .live-status{color:#a7bddd;font-size:.75rem}
-    .live-art,.live-art-image{display:block;width:min(100%,290px);height:auto;margin:8px auto 0;filter:drop-shadow(0 0 9px #44e4c433)}
-    .live-art-image{display:none;aspect-ratio:200/112;object-fit:contain}
+    .live-art,.live-art-image{display:block;width:100%;height:auto;margin:14px auto 0;filter:drop-shadow(0 0 9px #44e4c433)}
+    .live-art-image{display:none;aspect-ratio:auto;object-fit:contain}
   </style>
 </head>
 <body>
