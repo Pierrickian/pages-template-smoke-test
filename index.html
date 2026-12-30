@@ -87,7 +87,7 @@
         artVersion = data.version;
       }
       async function refreshArtwork() {
-        if (socket && socket.readyState === WebSocket.OPEN && artVersion >= 0) return;
+        // Also check for artwork changed through Cloudflare SQL, which does not broadcast by itself.
         try {
           const response = await fetch(LIVE_ART_API, {cache:'no-store', signal:AbortSignal.timeout(3500)});
           if (response.ok) applyArtwork(await response.json());
@@ -190,7 +190,9 @@
       connectLiveSocket();
       refreshArtwork();
       setInterval(refreshLiveConfig, LIVE_FALLBACK_MS);
-      setInterval(() => { if (!socket || socket.readyState !== WebSocket.OPEN) refreshArtwork(); }, 5000);
+      // Art changes made through MCP arrive immediately; a lightweight 2 s read also
+      // catches direct Cloudflare SQL edits without any page reload.
+      setInterval(refreshArtwork, 2000);
       // The Cloudflare connector writes straight into Durable Object SQLite.
       // A lightweight sync frame replaces the delayed Cloudflare Queue delivery.
       // While the game is visible, the DO checks its own local state once per second.
