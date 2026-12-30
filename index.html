@@ -25,7 +25,8 @@
     .live-panel strong{display:block;color:#a7e8d2;font-size:.73rem;letter-spacing:.11em;text-transform:uppercase}
     .live-panel p{margin:8px 0;color:#fff;font-size:1.04rem;min-height:1.4em}
     .live-status{color:#a7bddd;font-size:.75rem}
-    .live-art{display:block;width:min(100%,290px);height:auto;margin:8px auto 0;filter:drop-shadow(0 0 9px #44e4c433)}
+    .live-art,.live-art-image{display:block;width:min(100%,290px);height:auto;margin:8px auto 0;filter:drop-shadow(0 0 9px #44e4c433)}
+    .live-art-image{display:none;aspect-ratio:200/112;object-fit:contain}
   </style>
 </head>
 <body>
@@ -56,6 +57,7 @@
           <path d="M82 84H128" stroke="#176c7f" stroke-width="2" stroke-linecap="round"/>
         </g>
       </svg>
+      <img class="live-art-image" id="live-art-image" alt="Illustration en direct, modifiable sans rechargement">
       <p id="live-message" aria-live="polite">Connexion au message du jeu…</p>
       <span class="live-status" id="live-status">Vérification en cours</span>
     </section>
@@ -72,6 +74,25 @@
       const liveStatus = document.getElementById('live-status');
       const liveBoatHull = document.getElementById('live-boat-hull');
       const liveBoat = document.getElementById('live-boat');
+      const artImage = document.getElementById('live-art-image');
+      const fallbackArt = document.querySelector('.live-art');
+      const LIVE_ART_API = 'https://live.iagames.fr/orb-catch/artwork';
+      let artVersion = -1;
+      function applyArtwork(data) {
+        if (!data || !Number.isInteger(data.version) || data.version <= artVersion || typeof data.svg !== 'string') return;
+        if (!/^<svg[\\s>]/i.test(data.svg.trim()) || data.svg.length > 12000) return;
+        artImage.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svg);
+        artImage.style.display = 'block';
+        fallbackArt.style.display = 'none';
+        artVersion = data.version;
+      }
+      async function refreshArtwork() {
+        if (socket && socket.readyState === WebSocket.OPEN && artVersion >= 0) return;
+        try {
+          const response = await fetch(LIVE_ART_API, {cache:'no-store', signal:AbortSignal.timeout(3500)});
+          if (response.ok) applyArtwork(await response.json());
+        } catch { /* The bundled boat remains available while offline. */ }
+      }
       // Cloudflare WebSocket pushes updates; HTTP is used only while disconnected.
       const LIVE_API = 'https://live.iagames.fr/orb-catch/config';
       const LIVE_WS = 'wss://live.iagames.fr/orb-catch/ws';
@@ -137,11 +158,13 @@
             lastPongAt = Date.now();
             liveStatus.textContent = 'WebSocket connecté · synchronisation…';
             current.send('sync');
+            refreshArtwork();
           };
           current.onmessage = event => {
             if (event.data === 'pong') {lastPongAt = Date.now();return;}
             try {
               const packet = JSON.parse(event.data);
+              if (packet.type === 'artwork') { applyArtwork(packet.data); lastPongAt = Date.now(); }
               if (packet.type === 'config') {
                 applyConfig(packet.data, 'WebSocket');
                 lastPongAt = Date.now();
@@ -165,7 +188,9 @@
         }
       }
       connectLiveSocket();
+      refreshArtwork();
       setInterval(refreshLiveConfig, LIVE_FALLBACK_MS);
+      setInterval(() => { if (!socket || socket.readyState !== WebSocket.OPEN) refreshArtwork(); }, 5000);
       // The Cloudflare connector writes straight into Durable Object SQLite.
       // A lightweight sync frame replaces the delayed Cloudflare Queue delivery.
       // While the game is visible, the DO checks its own local state once per second.
